@@ -7,7 +7,9 @@ import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
-  const ExperienceFormPage({super.key});
+  const ExperienceFormPage({super.key, this.existingExperience});
+
+  final Experience? existingExperience;
 
   @override
   State<ExperienceFormPage> createState() => _ExperienceFormPageState();
@@ -33,6 +35,36 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     'volunteer': 'Volunteer',
     'freelance': 'Freelance',
   };
+
+  bool get _isEditing => widget.existingExperience != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingExperience;
+    if (existing != null) {
+      final parts = existing.title.split(' — ');
+      if (parts.length >= 2) {
+        _role = parts.first;
+        _organization = parts.sublist(1).join(' — ');
+      } else {
+        _role = existing.title;
+        _organization = 'Portofolio';
+      }
+      if (_categoryLabels.containsKey(existing.category)) {
+        _category = existing.category;
+      }
+      _description = existing.description;
+      _startDate = DateTime.now();
+      if (existing.endedAt == null || existing.endedAt!.trim().isEmpty) {
+        _isCurrent = true;
+        _endDate = null;
+      } else {
+        _isCurrent = false;
+        _endDate = DateTime.tryParse(existing.endedAt!);
+      }
+    }
+  }
 
   String _formatDate(DateTime? date) {
     if (date == null) return "Belum dipilih";
@@ -79,7 +111,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
       _isSubmitting = true;
     });
 
-    final newExperience = Experience(
+    final payload = Experience(
       title: "${_role.trim()} — ${_organization.trim()}",
       category: _category,
       description: _description.trim(),
@@ -89,10 +121,21 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     );
 
     try {
-      final created = await context.read<ApiClient>().createExperience(
-        newExperience,
-        token: token,
-      );
+      final apiClient = context.read<ApiClient>();
+      final Experience savedExperience;
+
+      if (_isEditing && widget.existingExperience!.id != null) {
+        savedExperience = await apiClient.updateExperience(
+          widget.existingExperience!.id!,
+          payload,
+          token: token,
+        );
+      } else {
+        savedExperience = await apiClient.createExperience(
+          payload,
+          token: token,
+        );
+      }
 
       if (!mounted) return;
 
@@ -101,19 +144,24 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
       showDialog(
         context: context,
-        builder: (context) {
+        builder: (dialogContext) {
           return AlertDialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.check_circle_rounded, color: Color(0xFF15803D)),
-                SizedBox(width: 8),
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: Color(0xFF15803D),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Experience Berhasil Disimpan!',
-                    style: TextStyle(fontSize: 18),
+                    _isEditing
+                        ? 'Experience Berhasil Diperbarui!'
+                        : 'Experience Berhasil Disimpan!',
+                    style: const TextStyle(fontSize: 18),
                   ),
                 ),
               ],
@@ -123,15 +171,15 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Judul: ${created.title}'),
+                  Text('Judul: ${savedExperience.title}'),
                   const SizedBox(height: 6),
                   Text(
-                    'Kategori: ${_categoryLabels[created.category] ?? created.category}',
+                    'Kategori: ${_categoryLabels[savedExperience.category] ?? savedExperience.category}',
                   ),
                   const SizedBox(height: 6),
                   Text('Periode: $periodeText'),
                   const SizedBox(height: 6),
-                  Text('Deskripsi: ${created.description}'),
+                  Text('Deskripsi: ${savedExperience.description}'),
                 ],
               ),
             ),
@@ -139,17 +187,21 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
               TextButton(
                 child: const Text('OK'),
                 onPressed: () {
-                  Navigator.pop(context);
-                  _formKey.currentState!.reset();
-                  setState(() {
-                    _role = "";
-                    _organization = "";
-                    _category = "full-time";
-                    _startDate = null;
-                    _endDate = null;
-                    _isCurrent = false;
-                    _description = "";
-                  });
+                  Navigator.pop(dialogContext);
+                  if (_isEditing) {
+                    Navigator.pop(context, savedExperience);
+                  } else {
+                    _formKey.currentState!.reset();
+                    setState(() {
+                      _role = "";
+                      _organization = "";
+                      _category = "full-time";
+                      _startDate = null;
+                      _endDate = null;
+                      _isCurrent = false;
+                      _description = "";
+                    });
+                  }
                 },
               ),
             ],
@@ -223,9 +275,9 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Add Experience Form',
-          style: TextStyle(
+        title: Text(
+          _isEditing ? 'Edit Experience Form' : 'Add Experience Form',
+          style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
             letterSpacing: 0.5,
@@ -239,7 +291,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
           borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
         ),
       ),
-      drawer: const LeftDrawer(),
+      drawer: _isEditing ? null : const LeftDrawer(),
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -435,6 +487,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
                         // 1. Input Posisi / Peran
                         TextFormField(
+                          initialValue: _role,
                           decoration: InputDecoration(
                             labelText: "Posisi / Peran",
                             hintText: "Contoh: Chairperson of 2025 Cohort",
@@ -465,6 +518,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
                         // 2. Input Organisasi / Perusahaan
                         TextFormField(
+                          initialValue: _organization,
                           decoration: InputDecoration(
                             labelText: "Organisasi / Perusahaan",
                             hintText: "Contoh: SAMAN Universitas Indonesia",
@@ -490,7 +544,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                         ),
                         const SizedBox(height: 14),
 
-                        // 3. Dropdown Jenis Pengalaman (sesuai EXPERIENCE_CHOICES Django)
+                        // 3. Dropdown Jenis Pengalaman
                         DropdownButtonFormField<String>(
                           decoration: InputDecoration(
                             labelText: "Jenis Pengalaman",
@@ -689,6 +743,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
                         // 6. Input Deskripsi Pengalaman
                         TextFormField(
+                          initialValue: _description,
                           maxLines: 4,
                           decoration: InputDecoration(
                             labelText: "Deskripsi Pengalaman",
@@ -743,7 +798,9 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                           label: Text(
                             _isSubmitting
                                 ? "Menyimpan..."
-                                : "Simpan Experience",
+                                : (_isEditing
+                                      ? "Simpan Perubahan"
+                                      : "Simpan Experience"),
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,

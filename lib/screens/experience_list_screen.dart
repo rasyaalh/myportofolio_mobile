@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/screens/experience_detail_screen.dart';
+import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:provider/provider.dart';
 
@@ -50,6 +52,23 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
         ),
       ),
       drawer: const LeftDrawer(),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: const Color(0xFF1E3A8A),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Tambah Experience'),
+        onPressed: () async {
+          final navigator = Navigator.of(context);
+          final ok = await ensureLoggedIn(context);
+          if (!ok) return;
+          await navigator.push(
+            MaterialPageRoute(builder: (context) => const ExperienceFormPage()),
+          );
+          if (mounted) {
+            await _reload();
+          }
+        },
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 700),
@@ -110,7 +129,7 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
               return RefreshIndicator(
                 onRefresh: _reload,
                 child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
                   itemCount: experiences.length,
                   itemBuilder: (context, index) {
                     final exp = experiences[index];
@@ -209,14 +228,17 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
                             ],
                           ),
                         ),
-                        onTap: () {
-                          Navigator.push(
+                        onTap: () async {
+                          await Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) =>
                                   ExperienceDetailScreen(experience: exp),
                             ),
                           );
+                          if (mounted) {
+                            await _reload();
+                          }
                         },
                       ),
                     );
